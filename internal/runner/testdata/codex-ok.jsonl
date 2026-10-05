@@ -1,0 +1,4 @@
+{"type":"thread.started","thread_id":"01a10b40-9b79-7c82-a0c5-22cdc55385ec"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"{\"status\":\"ok\",\"summary\":\"hello test\",\"state\":\"# State\\nrun 1 done\",\"notify\":\"\"}"}}
+{"type":"turn.completed","usage":{"input_tokens":13827,"cached_input_tokens":0,"cache_write_input_tokens":0,"output_tokens":34,"reasoning_output_tokens":0}}
