@@ -39,35 +39,35 @@ var (
 
 // Job is the definition stored in job.yaml.
 type Job struct {
-	Name        string `yaml:"name"`
-	Description string `yaml:"description,omitempty"`
+	Name        string `yaml:"name" json:"name"`
+	Description string `yaml:"description,omitempty" json:"description,omitempty"`
 	// Absolute project directory; empty for global jobs. Runs start here.
-	Project  string `yaml:"project,omitempty"`
-	Schedule string `yaml:"schedule"`
+	Project  string `yaml:"project,omitempty" json:"project,omitempty"`
+	Schedule string `yaml:"schedule" json:"schedule"`
 	// IANA timezone for the schedule; empty means the machine's local zone.
-	TZ     string `yaml:"tz,omitempty"`
-	Runner string `yaml:"runner"`
-	Model  string `yaml:"model,omitempty"`
+	TZ     string `yaml:"tz,omitempty" json:"tz,omitempty"`
+	Runner string `yaml:"runner" json:"runner"`
+	Model  string `yaml:"model,omitempty" json:"model,omitempty"`
 	// read | edit | full; see the runner adapters for what each maps to.
-	Permissions string `yaml:"permissions"`
+	Permissions string `yaml:"permissions" json:"permissions"`
 	// Extra tools pre-approved for Claude runs, e.g. "Bash(git log:*)".
-	AllowedTools []string `yaml:"allowed_tools,omitempty"`
-	Timeout      string   `yaml:"timeout"`
-	MaxBudgetUSD float64  `yaml:"max_budget_usd,omitempty"`
+	AllowedTools []string `yaml:"allowed_tools,omitempty" json:"allowed_tools,omitempty"`
+	Timeout      string   `yaml:"timeout" json:"timeout"`
+	MaxBudgetUSD float64  `yaml:"max_budget_usd,omitempty" json:"max_budget_usd,omitempty"`
 	// once: after downtime, run once for all missed fires. skip: don't catch up.
-	Catchup string `yaml:"catchup"`
+	Catchup string `yaml:"catchup" json:"catchup"`
 	// inherit: the agent's normal MCP config. job-only: only <job>/mcp.json.
-	MCP       string            `yaml:"mcp"`
-	Enabled   bool              `yaml:"enabled"`
-	Env       map[string]string `yaml:"env,omitempty"`
-	ExtraArgs []string          `yaml:"extra_args,omitempty"`
-	CreatedAt time.Time         `yaml:"created_at"`
+	MCP       string            `yaml:"mcp" json:"mcp"`
+	Enabled   bool              `yaml:"enabled" json:"enabled"`
+	Env       map[string]string `yaml:"env,omitempty" json:"env,omitempty"`
+	ExtraArgs []string          `yaml:"extra_args,omitempty" json:"extra_args,omitempty"`
+	CreatedAt time.Time         `yaml:"created_at" json:"created_at"`
 	// Set when a paused job is resumed, so fires missed while paused are not
 	// caught up.
-	ResumedAt *time.Time `yaml:"resumed_at,omitempty"`
+	ResumedAt *time.Time `yaml:"resumed_at,omitempty" json:"resumed_at,omitempty"`
 
-	ID  string `yaml:"-"` // <slug>/<name>
-	Dir string `yaml:"-"`
+	ID  string `yaml:"-" json:"id"` // <slug>/<name>
+	Dir string `yaml:"-" json:"dir"`
 }
 
 func (j *Job) Slug() string       { return filepath.Base(filepath.Dir(j.Dir)) }

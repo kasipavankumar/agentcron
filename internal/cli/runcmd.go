@@ -71,12 +71,13 @@ Exit status: 0 for ok / nothing_to_do / needs_attention, 1 otherwise,
 				if err := child.Start(); err != nil {
 					return err
 				}
+				pid := child.Process.Pid
 				child.Process.Release()
 				if jsonOut {
-					printJSON(map[string]any{"job": j.ID, "started": true, "pid": child.Process.Pid})
+					printJSON(map[string]any{"job": j.ID, "started": true, "pid": pid})
 					return nil
 				}
-				fmt.Printf("Started %s in the background (pid %d).\nCheck on it with: agentcron show %s\n", j.ID, child.Process.Pid, j.ID)
+				fmt.Printf("Started %s in the background (pid %d).\nCheck on it with: agentcron show %s\n", j.ID, pid, j.ID)
 				return nil
 			}
 

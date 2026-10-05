@@ -196,8 +196,8 @@ func (d *daemon) fire(j *job.Job, st sched.State, dec sched.Decision, now time.T
 	st.LastScheduled = dec.ScheduledFor
 	st.LastFired = now
 	st.LastNote = ""
-	if dec.Late {
-		st.LastNote = fmt.Sprintf("catch-up run (%d earlier fire(s) missed)", dec.Missed)
+	if dec.Late || dec.Missed > 0 {
+		st.LastNote = fmt.Sprintf("catch-up run covering %d missed fire(s)", dec.Missed)
 	}
 	if !d.save(j, st) {
 		return // don't run if we can't record it, or we'd fire every second
