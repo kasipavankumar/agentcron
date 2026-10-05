@@ -1,0 +1,52 @@
+# GoReleaser configuration: https://goreleaser.com
+# Run by .github/workflows/release.yml when a GitHub release is published.
+version: 2
+
+project_name: agentcron
+
+before:
+  hooks:
+    - go test ./...
+
+builds:
+  - id: agentcron
+    main: ./cmd/agentcron
+    binary: agentcron
+    env:
+      - CGO_ENABLED=0
+    goos: [linux, darwin]
+    goarch: [amd64, arm64]
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w -X github.com/kasipavankumar/agentcron/internal/cli.Version={{ .Version }}
+
+archives:
+  - id: agentcron
+    formats: [tar.gz]
+    # agentcron_0.1.0_linux_amd64.tar.gz
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files:
+      - LICENSE
+      - README.md
+      - skill/agentcron/SKILL.md
+
+checksum:
+  name_template: checksums.txt
+
+changelog:
+  use: github
+  sort: asc
+  filters:
+    exclude:
+      - "^docs:"
+      - "^test:"
+      - "^ci:"
+
+release:
+  github:
+    owner: kasipavankumar
+    name: agentcron
+  # The release already exists (it triggered the workflow): keep its title and
+  # notes, and attach the binaries to it.
+  mode: keep-existing

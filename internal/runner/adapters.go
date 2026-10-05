@@ -7,8 +7,8 @@ import (
 	"os"
 	"strings"
 
-	"agents-cron/internal/config"
-	"agents-cron/internal/job"
+	"github.com/kasipavankumar/agentcron/internal/config"
+	"github.com/kasipavankumar/agentcron/internal/job"
 )
 
 // invocation is everything an adapter needs to build its command line.

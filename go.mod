@@ -1,6 +1,6 @@
-module agents-cron
+module github.com/kasipavankumar/agentcron
 
-go 1.27.1
+go 1.23
 
 require (
 	github.com/robfig/cron/v3 v3.0.1

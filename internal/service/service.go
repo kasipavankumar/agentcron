@@ -14,8 +14,8 @@ import (
 	"strings"
 	"text/template"
 
-	"agents-cron/internal/config"
-	"agents-cron/internal/fsutil"
+	"github.com/kasipavankumar/agentcron/internal/config"
+	"github.com/kasipavankumar/agentcron/internal/fsutil"
 )
 
 const (

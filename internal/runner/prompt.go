@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"agents-cron/internal/job"
+	"github.com/kasipavankumar/agentcron/internal/job"
 )
 
 // OutputSchema is the JSON Schema both agents must answer with. It is strict

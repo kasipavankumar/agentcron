@@ -14,10 +14,10 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 
-	"agents-cron/internal/config"
-	"agents-cron/internal/fsutil"
-	"agents-cron/internal/job"
-	"agents-cron/internal/lockfile"
+	"github.com/kasipavankumar/agentcron/internal/config"
+	"github.com/kasipavankumar/agentcron/internal/fsutil"
+	"github.com/kasipavankumar/agentcron/internal/job"
+	"github.com/kasipavankumar/agentcron/internal/lockfile"
 )
 
 // jobFlags are shared by create and update.

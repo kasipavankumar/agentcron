@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"agents-cron/internal/config"
-	"agents-cron/internal/job"
+	"github.com/kasipavankumar/agentcron/internal/config"
+	"github.com/kasipavankumar/agentcron/internal/job"
 )
 
 func writeTemp(t *testing.T, name, content string) string {

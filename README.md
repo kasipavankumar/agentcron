@@ -1,145 +1,337 @@
 # agentcron
 
-Durable scheduled jobs for AI coding agents. Cron jobs created inside a Claude
-Code session die with the session; agentcron runs them from a small daemon
-instead. Every run starts a **fresh** headless agent (`claude -p` or
-`codex exec`) and hands it the job's prompt plus the **state** it saved last
-time, so a job picks up where it left off.
+[![CI](https://github.com/kasipavankumar/agentcron/actions/workflows/ci.yml/badge.svg)](https://github.com/kasipavankumar/agentcron/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/kasipavankumar/agentcron)](https://github.com/kasipavankumar/agentcron/releases)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
+**Scheduled jobs for AI coding agents that outlive your agent sessions.**
+
+Cron jobs and `/loop` tasks created inside a Claude Code session stop when
+the session ends. agentcron moves them into a small daemon. Every run starts
+a **fresh** headless agent ([Claude Code](https://code.claude.com) or
+[Codex](https://github.com/openai/codex)). The agent gets the job's prompt
+and the **state it saved last time**, so each run picks up where the
+previous one stopped.
+
+```console
+$ agentcron create pr-sweeper --schedule "@every 2h" --model sonnet --prompt-file task.md
+Created web-3f2a/pr-sweeper
+  next run:    Mon 16:00 (in 1h12m)
+
+$ agentcron note pr-sweeper "ignore PR #812, it's a draft"     # read by the next run
+
+$ agentcron show pr-sweeper
+  health:      ✓✓✓✓✓✗✓✓✓✓  4 ok in a row, 31 runs / $2.14 / 1 failed in 7d
+Recent runs:
+  ✓ 2026-10-05 14:00  ok              Reviewed #815 and #817, left 3 comments  $0.09
+  · 2026-10-05 12:00  nothing_to_do   No new PRs since #814  $0.02
+  ...
 ```
-agentcron create pr-sweeper -s "@every 2h" --model sonnet -f task.md
-agentcron show pr-sweeper            # health, recent runs, current state
-agentcron note pr-sweeper "ignore PR #812, it's a draft"   # read by the next run
+
+> agentcron is young (v0.x). It's tested on Linux; macOS support is
+> implemented but has had less testing. Expect rough edges, and please
+> [open an issue](https://github.com/kasipavankumar/agentcron/issues) when you hit one.
+
+## Features
+
+- **Survives sessions, logouts and reboots.** A small daemon runs as a
+  systemd user service on Linux or a launchd agent on macOS. Runs are
+  detached processes, so restarting the daemon doesn't kill them.
+- **Memory between runs.** Each job has a `state.md` that the agent rewrites
+  at the end of every run. It's plain Markdown you can read and edit.
+- **An inbox.** `agentcron note <job> "..."` leaves a message for the next
+  run, which is cleared once a run has consumed it.
+- **Claude Code and Codex.** Pick the runner and model for each job. Both are
+  driven headlessly, and both must end with the same structured answer.
+- **Built for unattended runs:**
+  - a permission profile for each job (`read` / `edit` / `full`)
+  - timeouts and per-run budgets
+  - git and ssh never sit waiting for a password
+  - a scheduled run can't create or change other jobs
+- **Notifications** through [ntfy](https://ntfy.sh) when a run fails, times
+  out, gets logged out, or needs attention, or when the agent decides you
+  should know something.
+- **Projects.** Jobs belong to the repo they were created in. Runs start
+  there, so the agent sees that repo's `CLAUDE.md` / `AGENTS.md`.
+- **Handles downtime sensibly.** After sleep or a reboot, missed fires either
+  catch up with a single run or are skipped (your choice). A fire that comes
+  due while the previous run is still going is skipped.
+- **An agent skill.** Ask Claude Code or Codex "how's the dep-audit job
+  doing?" or "check my PRs every morning", and it drives the CLI for you.
+- **No database.** Everything is plain files under `~/.agent-cron`. Every
+  command has a `--json` output mode.
+
+## Install
+
+**Prebuilt binary** (Linux and macOS, amd64 and arm64), from
+[Releases](https://github.com/kasipavankumar/agentcron/releases):
+
+```bash
+OS=$(uname -s | tr '[:upper:]' '[:lower:]')
+ARCH=$(uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/')
+VERSION=$(curl -fsSL https://api.github.com/repos/kasipavankumar/agentcron/releases/latest | sed -n 's/.*"tag_name": *"v\([^"]*\)".*/\1/p')
+mkdir -p ~/.local/bin
+curl -fsSL "https://github.com/kasipavankumar/agentcron/releases/download/v${VERSION}/agentcron_${VERSION}_${OS}_${ARCH}.tar.gz" \
+  | tar -xz -C ~/.local/bin agentcron
 ```
+
+**With Go** (1.23+):
+
+```bash
+go install github.com/kasipavankumar/agentcron/cmd/agentcron@latest
+```
+
+You also need [Claude Code](https://code.claude.com) and/or
+[Codex](https://github.com/openai/codex) installed and logged in.
+
+## Quick start
+
+```bash
+agentcron init                # records claude/codex paths and your shell env (PATH, SSH_AUTH_SOCK, ...)
+agentcron install --linger    # start the daemon as a user service; --dry-run to preview
+agentcron skill install       # teach Claude Code / Codex to use agentcron
+agentcron doctor              # check everything is wired up
+```
+
+`--linger` (Linux) runs `loginctl enable-linger` so jobs keep running while
+you're logged out. Leave it off if you only want jobs while you're logged in.
+
+Create a job from inside a project:
+
+```bash
+cd ~/code/my-app
+agentcron create dep-audit \
+  --schedule "15 9 * * 1-5" \
+  --description "Weekday dependency audit" \
+  --model sonnet --timeout 20m --budget 1 \
+  --prompt "Check package.json for outdated or vulnerable dependencies. Track what you've already reported in your state and only report new findings. Notify me if anything is critical."
+
+agentcron run dep-audit       # try it once now
+agentcron show dep-audit      # health, recent runs, state, inbox, prompt
+```
+
+Or ask your agent, once the skill is installed:
+
+> *"Every weekday at 9, check this repo for outdated dependencies and only tell me about new ones."*
+>
+> *"How did my jobs do overnight?"*
+>
+> *"Tell the dep-audit job that lodash is pinned on purpose."*
+
+### Push notifications
+
+Set a hard-to-guess ntfy topic in `~/.agent-cron/config.yaml`, subscribe to
+it in the [ntfy app](https://ntfy.sh), and test it:
+
+```yaml
+notify:
+  ntfy:
+    server: https://ntfy.sh   # or your self-hosted server
+    topic: agentcron-k3v9q2x7
+```
+
+```bash
+agentcron notify test
+```
+
+Every notification is also appended to `~/.agent-cron/notifications.jsonl`.
 
 ## How it works
 
 ```
-~/.agent-cron/
-  config.yaml                 binaries, env, notifications, retention
-  jobs/<project-slug>/<name>/
-    job.yaml                  schedule, runner, model, permissions, timeout...   (CLI)
-    prompt.md                 the task                                            (you)
-    state.md                  the agent's memory, replaced after every run        (runner)
-    inbox.md                  your notes for the next run, cleared once consumed  (CLI + runner)
-    sched.json                last scheduled fire                                 (daemon)
-    runs/index.jsonl          one line per run: status, summary, cost, session    (runner)
-    runs/<run-id>.{json,log,err,prompt.md}   full record, transcript, prompt      (runner)
-  notifications.jsonl, daemon.json, runner.log
+                 ┌──────────── agentcron daemon (systemd / launchd) ────────────┐
+                 │  every second: is any enabled job due?  →  spawn a run       │
+                 └──────────────────────────────┬───────────────────────────────┘
+                                                │ detached `agentcron run <job>`
+                                                ▼
+  prompt.md ─┐                     ┌───────────────────────────┐
+  state.md  ─┼─► assembled prompt ─►  claude -p / codex exec   │──► structured answer
+  inbox.md  ─┤     (stdin)         │  cwd = project directory   │    {status, summary,
+  last runs ─┘                     └───────────────────────────┘     state, notify}
+                                                                          │
+         state.md ◄── new state        runs/index.jsonl ◄── run record    │
+         inbox.md ◄── consumed notes cleared    ntfy ◄── if it needs you ◄┘
 ```
 
-Each file has a single writer, and every write is atomic (temp file plus
-rename), so there's no database. Everything is plain text you can read, grep,
-edit or put in git.
+### A run, step by step
 
-**A run** (`agentcron run <job>`):
+1. **Lock.** The run takes the job's lock file. If another run of the same
+   job holds it, this run is skipped.
+2. **Prompt.** It builds one prompt and sends it on stdin. The prompt has:
+   - rules for unattended runs ("don't wait for input", "if blocked, report
+     `needs_attention` instead of guessing")
+   - the task, the inbox, the current state, and the last three run summaries
+3. **Agent.** It starts the agent in the job's project directory, in its own
+   process group:
+   - **Claude Code:** `claude -p --output-format stream-json --json-schema … --permission-mode dontAsk --allowedTools …`
+   - **Codex:** `codex exec --json --output-schema … --sandbox read-only|workspace-write …`
+   - On timeout, the whole process group gets `SIGTERM`, then `SIGKILL`.
+4. **Answer.** The agent must finish with a structured answer:
+   `{status, summary, state, notify}`.
+5. **Save.** agentcron writes the new `state.md`, clears the inbox notes the
+   run saw (notes that arrived mid-run are kept), and records the run.
 
-1. Takes the job's lock (a run that's already going means skip).
-2. Builds the prompt: unattended-run rules, the task, the inbox, the current
-   state and the last 3 run summaries. The prompt goes in on stdin.
-3. Starts the agent in the job's project directory, in its own process group:
-   - **Claude:** `claude -p --output-format stream-json --json-schema <schema> --permission-mode dontAsk --allowedTools ...`
-   - **Codex:** `codex exec --json --output-schema <file> -s read-only|workspace-write ...`
-4. Reads the agent's structured answer `{status, summary, state, notify}`:
-   - saves `state` as `state.md`;
-   - clears the inbox notes the run saw, keeping any that arrived during the run;
-   - writes the run record and the index line.
-5. Notifies you (ntfy, and always `notifications.jsonl`) when the status is
-   `failed`, `timeout`, `auth_failed`, `needs_attention` or `broken`, or when
-   the agent set `notify`.
+The agent never writes agentcron's files itself. That keeps Codex's sandbox
+usable, and a crashed run can't corrupt the state.
 
-The agent never writes agentcron's files itself. That means Codex's
-`workspace-write` sandbox works, and a run that crashes can't corrupt the
-state.
+### On disk
 
-**The daemon** (`agentcron daemon`):
-
-- Rereads the job directories every 5s and checks schedules every second.
-- Starts due runs as detached `agentcron run` processes, so they survive a
-  daemon restart.
-- Catch-up is set per job:
-  - `once` (default): after downtime or sleep, one run covers all missed fires.
-  - `skip`: missed fires are dropped. This includes a fire that waits more
-    than 2 minutes for a free `max_concurrent` slot.
-- A fire that comes due while the previous run is still going is skipped,
-  like systemd timers.
-- `max_concurrent` (default 2) caps how many runs happen at once.
-- Pausing and then resuming a job doesn't catch up the fires missed while it
-  was paused.
-
-**Projects:**
-- A job belongs to the project it was created in: the git repo's main
-  checkout (worktrees map to the same project), or the directory itself.
-- Runs start in that directory, so the agent sees the project's
-  CLAUDE.md/AGENTS.md.
-- Job directories are named `<basename>-<hash4>` after the project.
-- `--global` jobs run in `jobs/_global/<name>/workspace`.
-
-**Unattended safety:**
-- `--permissions read` (default) and `edit` pre-approve a fixed set of tools.
-  Anything else is denied, not prompted for, and the denial shows up as a
-  warning on the run.
-- `full` bypasses permissions and the sandbox entirely.
-- Runs get `GIT_TERMINAL_PROMPT=0` and `ssh -o BatchMode=yes`, so credential
-  prompts fail fast instead of hanging until the timeout.
-- A run can't create, change or run *other* jobs (`AGENT_CRON_JOB` is set
-  during runs).
-
-## Install
-
-```bash
-go build -o ~/.local/bin/agentcron ./cmd/agentcron
-agentcron init                 # records claude/codex paths + your shell env (PATH, SSH_AUTH_SOCK, ...)
-$EDITOR ~/.agent-cron/config.yaml   # set notify.ntfy.topic for push notifications
-agentcron notify test
-agentcron install --linger     # systemd user service (Linux) / LaunchAgent (macOS); --dry-run to preview
-agentcron skill install        # ~/.claude/skills/agentcron and ~/.agents/skills/agentcron
-agentcron doctor
+```
+~/.agent-cron/                       ($AGENTCRON_HOME)
+  config.yaml                        agent binaries, env, notifications, retention
+  jobs/<project>-<hash>/<name>/      or jobs/_global/<name>/ for global jobs
+    job.yaml       schedule, runner, model, permissions, timeout, ...   written by the CLI
+    prompt.md      the task                                             written by you
+    state.md       the agent's memory, replaced after every run         written by the runner
+    inbox.md       notes for the next run                               CLI appends, runner clears
+    sched.json     last scheduled fire                                  written by the daemon
+    runs/index.jsonl                 one line per run: status, summary, cost, session id
+    runs/<id>.{json,log,err,prompt.md}   full record, agent transcript, stderr, exact prompt
+  notifications.jsonl  daemon.json  runner.log
 ```
 
-- **Linux:** without linger, jobs only run while you're logged in.
-- **macOS:** the daemon runs as a LaunchAgent, which keeps it in your login
-  session, where the Claude login in your Keychain is available.
+Every file has a single writer, and every write is atomic (temp file, then
+rename). Old run logs are pruned after 30 days or 200 runs, but
+`index.jsonl` is never pruned.
 
-## Commands
+## Using it
 
-| | |
+### Commands
+
+| Command | Description |
 |---|---|
-| `create <name> -s <cron> -p/-f ...` | create a job (see `agentcron create --help` for all options) |
-| `update <job> [flags]` | change settings or prompt |
-| `note <job> <msg>` | leave a message for the next run |
-| `run <job> [--detach]` | run now |
-| `pause` / `resume` / `delete` / `relink` | lifecycle |
-| `edit <job> [--file prompt\|job\|state\|inbox]` | open in `$EDITOR` |
-| `list [--all]` | jobs in this project + global (or all) |
-| `show <job>` | health, recent runs, state, inbox, prompt, resume command |
-| `digest [--since 24h]` | recent runs across all jobs, problems first |
-| `logs <job> [--run ID] [--raw\|--stderr\|--prompt]` | condensed transcript of a run |
-| `status [--brief]` | daemon status and jobs needing attention (`--brief` suits a SessionStart hook) |
-| `daemon` / `install` / `uninstall` | scheduler |
-| `init` / `doctor` / `notify test` / `skill install` | setup |
+| `create <name> -s <cron> -p <text> \| -f <file>` | Create a job in the current project (`--global`, `--project DIR`) |
+| `update <job> [flags]` | Change settings or the prompt |
+| `note <job> <message>` | Leave a message for the next run |
+| `run <job> [--detach]` | Run now |
+| `pause` / `resume` / `delete` | Lifecycle (`resume` doesn't catch up fires missed while paused) |
+| `edit <job> [--file prompt\|job\|state\|inbox]` | Open in `$EDITOR` |
+| `relink <job> <dir>` | Point a job at a project that moved |
+| `list [--all]` | Jobs in this project + global jobs (or every project) |
+| `show <job>` | Health, recent runs, state, inbox, prompt, resume command |
+| `digest [--since 24h]` | Recent runs across all jobs, problems first |
+| `logs <job> [--run ID] [--raw\|--stderr\|--prompt]` | Condensed transcript of a run |
+| `status [--brief]` | Daemon status and jobs that need attention |
+| `init` / `install` / `uninstall` / `daemon` | Setup and the scheduler |
+| `doctor` / `notify test` / `skill install` | Diagnostics and integrations |
 
-Every command accepts `--json`.
+Every command accepts `--json`. Job references can be a bare name (resolved
+in the current project, then global jobs) or a full ID like `web-3f2a/pr-sweeper`.
 
-## Configuration notes
+### Job options
 
-- **User-level hooks still fire in headless runs.** Claude runs load your
-  user-level hooks and plugins, and every run pays their token cost. To skip
-  them, set `claude.setting_sources: "project,local"` in `config.yaml`. That
-  also drops your user `permissions.allow` rules. Alternatively, point
-  `claude.settings` at a settings file used only for scheduled runs.
-- **Codex `edit` jobs have no network by default.** Enable it per job with
-  `--extra-arg=-c --extra-arg=sandbox_workspace_write.network_access=true`.
-- **Retention.** Run logs are deleted after `retention.days` (30), keeping at
-  most `retention.max_runs` (200) per job. `index.jsonl` is never pruned.
+| Flag | Default | |
+|---|---|---|
+| `--schedule`, `-s` | required | 5-field cron in local time, or `@hourly`, `@daily`, `@weekly`, `"@every 2h"` |
+| `--tz` | local | IANA timezone for the schedule |
+| `--runner` | `claude` | `claude` or `codex` |
+| `--model` | agent default | e.g. `haiku`, `sonnet`, `opus`, or a Codex model |
+| `--permissions` | `read` | `read`, `edit` or `full` (see below) |
+| `--allow` | | Extra pre-approved Claude tools, e.g. `"Bash(gh pr list:*)"` |
+| `--timeout` | `30m` | The run is killed after this |
+| `--budget` | | Max USD per run (Claude only) |
+| `--catchup` | `once` | After downtime: `once` runs once for all missed fires; `skip` waits for the next fire |
+| `--mcp` | `inherit` | `job-only` loads only the job's `mcp.json` |
+| `--env KEY=VALUE` | | Extra environment for runs |
+| `--extra-arg` | | Raw argument passed to the agent CLI |
 
-## Development
+### Permissions
 
-```bash
-go test ./...
-go vet ./...
-```
+Scheduled runs are unattended, so nothing can be approved mid-run. Anything
+not allowed up front is denied, and the run is flagged with a "tool call(s)
+were denied" warning so you can widen the profile.
 
-The scheduling logic is in `internal/sched`: pure functions with table tests,
-including daylight-saving transitions. A non-existent local time on a
-spring-forward day is skipped.
+| Profile | Claude Code | Codex |
+|---|---|---|
+| `read` | `dontAsk` mode with Read, Glob, Grep, WebFetch, WebSearch (+ shell commands Claude Code treats as read-only) | `--sandbox read-only` |
+| `edit` | `read` + Edit, Write | `--sandbox workspace-write` (network off by default) |
+| `full` | `--dangerously-skip-permissions` | `--dangerously-bypass-approvals-and-sandbox` |
+
+For Claude jobs, the safest way to grant more is a narrow `--allow`, for
+example `--allow "Bash(gh pr view:*)"`. Allow rules in your Claude settings
+also apply.
+
+### Checking on jobs from an agent session
+
+The skill (`agentcron skill install`) teaches Claude Code and Codex to answer
+questions like these by running `agentcron show --json`, `digest` or `logs`:
+
+- *"How's the nightly-triage job doing?"*
+- *"What ran overnight?"*
+- *"Why did the last run skip PR #812?"*
+
+Every run's session is kept. `agentcron show` prints a `resume_command`
+(`claude --resume <id>` or `codex resume <id>`), so you can reopen the exact
+run and ask it why it did something.
+
+To get a heads-up when a session starts, add
+`agentcron status --project . --brief` as a SessionStart hook. It prints one
+line when something needs attention, and nothing otherwise.
+
+## Configuration
+
+`~/.agent-cron/config.yaml` is created by `agentcron init`. The comments in
+the file explain each setting. Highlights:
+
+| Setting | Default | |
+|---|---|---|
+| `binaries.claude`, `binaries.codex` | detected at init | Absolute paths; service managers start with a minimal `PATH` |
+| `env` | captured at init | Environment for every run (`PATH`, `SSH_AUTH_SOCK`, ...); add tokens like `GH_TOKEN` here |
+| `max_concurrent` | `2` | Max simultaneous runs |
+| `state_max_chars` | `8000` | Agents are asked to keep `state.md` under this |
+| `retention.days`, `retention.max_runs` | `30`, `200` | Run log pruning per job |
+| `notify.on` | failures + `needs_attention` | Statuses that notify |
+| `notify.ntfy.*` | | `server`, `topic`, `token` |
+| `claude.setting_sources` | | e.g. `"project,local"` to skip user-level hooks/plugins in runs |
+| `claude.settings` | | A settings file used only for scheduled runs |
+
+> **Tip:** your user-level Claude Code hooks and plugins run in headless runs
+> too, and every run pays their token cost. A small dedicated
+> `claude.settings` file, or `setting_sources: "project,local"`, keeps
+> scheduled runs lean. Note that `project,local` also drops your user
+> `permissions.allow` rules.
+
+## Compared to the built-in options
+
+| | Session cron / `/loop` | Claude Code cloud routines | agentcron |
+|---|---|---|---|
+| Survives the session ending | No (and recurring tasks expire after 7 days) | Yes | Yes |
+| Runs on | Your machine | Anthropic's cloud (fresh clone) | Your machine |
+| Local files, tools, MCP servers | Yes | No | Yes |
+| Memory between runs | The conversation | You build it | `state.md` + inbox |
+| Codex support | No | No | Yes |
+| Minimum interval | 1 minute | 1 hour | 1 minute |
+
+## Platform support
+
+- **Linux:** systemd user service. Use `--linger` to run while logged out.
+- **macOS:** LaunchAgent in your login session (rather than a system
+  LaunchDaemon), so runs use the same logins as your terminal. Less tested
+  than Linux; reports welcome.
+- **Windows:** not supported yet.
+
+A sleeping machine can't run jobs. With `--catchup once`, missed fires run
+once on wake.
+
+## Security
+
+Scheduled runs act with your credentials and without supervision. Treat job
+prompts like scripts you've scheduled in cron:
+
+- Use the narrowest permission profile that works, and set `--timeout` and
+  `--budget`.
+- Jobs only come from `agentcron create`. Nothing is picked up from
+  repositories automatically, so cloning a repo can't schedule agents.
+- A scheduled run can't create, change or start other jobs.
+
+Please report vulnerabilities privately through
+[GitHub security advisories](https://github.com/kasipavankumar/agentcron/security/advisories/new).
+
+## Contributing
+
+Issues and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md)
+for the development setup, code layout and release process.
+
+## License
+
+[MIT](LICENSE)

@@ -12,7 +12,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"agents-cron/internal/fsutil"
+	"github.com/kasipavankumar/agentcron/internal/fsutil"
 )
 
 // Config is the global configuration in <home>/config.yaml.

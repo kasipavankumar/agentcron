@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"agents-cron/internal/fsutil"
-	"agents-cron/internal/lockfile"
+	"github.com/kasipavankumar/agentcron/internal/fsutil"
+	"github.com/kasipavankumar/agentcron/internal/lockfile"
 )
 
 // inbox.md has two writers (the CLI appends, the runner clears what a run

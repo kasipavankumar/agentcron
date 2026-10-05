@@ -4,7 +4,7 @@ package main
 import (
 	"os"
 
-	"agents-cron/internal/cli"
+	"github.com/kasipavankumar/agentcron/internal/cli"
 )
 
 func main() {

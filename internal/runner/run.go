@@ -15,11 +15,11 @@ import (
 	"syscall"
 	"time"
 
-	"agents-cron/internal/config"
-	"agents-cron/internal/fsutil"
-	"agents-cron/internal/job"
-	"agents-cron/internal/lockfile"
-	"agents-cron/internal/notify"
+	"github.com/kasipavankumar/agentcron/internal/config"
+	"github.com/kasipavankumar/agentcron/internal/fsutil"
+	"github.com/kasipavankumar/agentcron/internal/job"
+	"github.com/kasipavankumar/agentcron/internal/lockfile"
+	"github.com/kasipavankumar/agentcron/internal/notify"
 )
 
 // ErrAlreadyRunning is returned when another run of the job holds its lock.

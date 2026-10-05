@@ -23,8 +23,8 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"agents-cron/internal/fsutil"
-	"agents-cron/internal/sched"
+	"github.com/kasipavankumar/agentcron/internal/fsutil"
+	"github.com/kasipavankumar/agentcron/internal/sched"
 )
 
 // GlobalSlug is the project slug for jobs that don't belong to a project.

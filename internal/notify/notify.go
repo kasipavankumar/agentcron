@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"agents-cron/internal/config"
-	"agents-cron/internal/fsutil"
+	"github.com/kasipavankumar/agentcron/internal/config"
+	"github.com/kasipavankumar/agentcron/internal/fsutil"
 )
 
 // Notification is one message to the user.

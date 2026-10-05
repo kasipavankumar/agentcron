@@ -10,13 +10,13 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"agents-cron/internal/config"
-	"agents-cron/internal/daemon"
-	"agents-cron/internal/fsutil"
-	"agents-cron/internal/job"
-	"agents-cron/internal/lockfile"
-	"agents-cron/internal/runner"
-	"agents-cron/internal/sched"
+	"github.com/kasipavankumar/agentcron/internal/config"
+	"github.com/kasipavankumar/agentcron/internal/daemon"
+	"github.com/kasipavankumar/agentcron/internal/fsutil"
+	"github.com/kasipavankumar/agentcron/internal/job"
+	"github.com/kasipavankumar/agentcron/internal/lockfile"
+	"github.com/kasipavankumar/agentcron/internal/runner"
+	"github.com/kasipavankumar/agentcron/internal/sched"
 )
 
 // jobView is the JSON shape shared by list, show and status.

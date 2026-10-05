@@ -12,7 +12,7 @@ import (
 
 	"github.com/robfig/cron/v3"
 
-	"agents-cron/internal/fsutil"
+	"github.com/kasipavankumar/agentcron/internal/fsutil"
 )
 
 // Schedule yields fire times.

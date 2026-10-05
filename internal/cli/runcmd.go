@@ -15,11 +15,11 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"agents-cron/internal/config"
-	"agents-cron/internal/daemon"
-	"agents-cron/internal/fsutil"
-	"agents-cron/internal/lockfile"
-	"agents-cron/internal/runner"
+	"github.com/kasipavankumar/agentcron/internal/config"
+	"github.com/kasipavankumar/agentcron/internal/daemon"
+	"github.com/kasipavankumar/agentcron/internal/fsutil"
+	"github.com/kasipavankumar/agentcron/internal/lockfile"
+	"github.com/kasipavankumar/agentcron/internal/runner"
 )
 
 func runCmd() *cobra.Command {

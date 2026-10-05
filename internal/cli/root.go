@@ -9,11 +9,11 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"agents-cron/internal/config"
-	"agents-cron/internal/job"
+	"github.com/kasipavankumar/agentcron/internal/config"
+	"github.com/kasipavankumar/agentcron/internal/job"
 )
 
-// Version is set at build time with -ldflags "-X agents-cron/internal/cli.Version=...".
+// Version is set at build time with -ldflags "-X github.com/kasipavankumar/agentcron/internal/cli.Version=...".
 var Version = "dev"
 
 var jsonOut bool

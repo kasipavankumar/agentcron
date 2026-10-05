@@ -10,13 +10,13 @@ import (
 
 	"github.com/spf13/cobra"
 
-	agentcron "agents-cron"
-	"agents-cron/internal/config"
-	"agents-cron/internal/daemon"
-	"agents-cron/internal/fsutil"
-	"agents-cron/internal/job"
-	"agents-cron/internal/notify"
-	"agents-cron/internal/service"
+	agentcron "github.com/kasipavankumar/agentcron"
+	"github.com/kasipavankumar/agentcron/internal/config"
+	"github.com/kasipavankumar/agentcron/internal/daemon"
+	"github.com/kasipavankumar/agentcron/internal/fsutil"
+	"github.com/kasipavankumar/agentcron/internal/job"
+	"github.com/kasipavankumar/agentcron/internal/notify"
+	"github.com/kasipavankumar/agentcron/internal/service"
 )
 
 func initCmd() *cobra.Command {

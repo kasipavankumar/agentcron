@@ -16,11 +16,11 @@ import (
 	"syscall"
 	"time"
 
-	"agents-cron/internal/config"
-	"agents-cron/internal/fsutil"
-	"agents-cron/internal/job"
-	"agents-cron/internal/lockfile"
-	"agents-cron/internal/sched"
+	"github.com/kasipavankumar/agentcron/internal/config"
+	"github.com/kasipavankumar/agentcron/internal/fsutil"
+	"github.com/kasipavankumar/agentcron/internal/job"
+	"github.com/kasipavankumar/agentcron/internal/lockfile"
+	"github.com/kasipavankumar/agentcron/internal/sched"
 )
 
 // Info is <home>/daemon.json.

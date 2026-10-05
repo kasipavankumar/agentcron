@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"agents-cron/internal/fsutil"
-	"agents-cron/internal/job"
+	"github.com/kasipavankumar/agentcron/internal/fsutil"
+	"github.com/kasipavankumar/agentcron/internal/job"
 )
 
 // Run statuses. The first four come from the agent's answer; the rest are
