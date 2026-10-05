@@ -2,7 +2,6 @@ package cli
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -20,6 +19,7 @@ import (
 	"github.com/kasipavankumar/agentcron/internal/fsutil"
 	"github.com/kasipavankumar/agentcron/internal/lockfile"
 	"github.com/kasipavankumar/agentcron/internal/runner"
+	"github.com/kasipavankumar/agentcron/internal/view"
 )
 
 func runCmd() *cobra.Command {
@@ -124,7 +124,7 @@ Exit status: 0 for ok / nothing_to_do / needs_attention, 1 otherwise,
 func runnerLogPath() string { return filepath.Join(config.Home(), "runner.log") }
 
 func printRecord(r *runner.Record) {
-	fmt.Printf("%s %s  run %s (%.0fs", statusMark(r.Status), r.Status, r.RunID, r.DurationSec)
+	fmt.Printf("%s %s  run %s (%.0fs", view.StatusMark(r.Status), r.Status, r.RunID, r.DurationSec)
 	if r.CostUSD > 0 {
 		fmt.Printf(", $%.2f", r.CostUSD)
 	}
@@ -184,7 +184,7 @@ JSON event stream, --stderr its stderr, and --prompt the exact prompt it got.`,
 			default:
 				var all []string
 				all, err = fsutil.TailLines(runner.LogPath(j, runID), 0)
-				lines = lastN(renderTranscript(all), tail)
+				lines = lastN(view.RenderTranscript(all), tail)
 			}
 			if err != nil && !os.IsNotExist(err) {
 				return err
@@ -214,103 +214,6 @@ func lastN(s []string, n int) []string {
 		return s[len(s)-n:]
 	}
 	return s
-}
-
-// renderTranscript condenses Claude stream-json or Codex --json events into
-// readable lines.
-func renderTranscript(lines []string) []string {
-	var out []string
-	add := func(prefix, s string, max int) {
-		s = strings.TrimSpace(s)
-		if s == "" {
-			return
-		}
-		if max > 0 && len(s) > max {
-			s = s[:max] + "…"
-		}
-		out = append(out, prefix+strings.ReplaceAll(s, "\n", "\n"+strings.Repeat(" ", len([]rune(prefix)))))
-	}
-	for _, l := range lines {
-		var ev map[string]json.RawMessage
-		if json.Unmarshal([]byte(l), &ev) != nil {
-			continue
-		}
-		switch jsonStr(ev["type"]) {
-		// Claude
-		case "assistant", "user":
-			var m struct {
-				Message struct {
-					Content []struct {
-						Type    string          `json:"type"`
-						Text    string          `json:"text"`
-						Name    string          `json:"name"`
-						Input   json.RawMessage `json:"input"`
-						Content json.RawMessage `json:"content"`
-						IsError bool            `json:"is_error"`
-					} `json:"content"`
-				} `json:"message"`
-			}
-			if json.Unmarshal([]byte(l), &m) != nil {
-				continue
-			}
-			for _, c := range m.Message.Content {
-				switch c.Type {
-				case "text":
-					add("agent: ", c.Text, 0)
-				case "tool_use":
-					add("→ "+c.Name+" ", string(c.Input), 300)
-				case "tool_result":
-					res := jsonStr(c.Content)
-					if res == "" {
-						res = string(c.Content)
-					}
-					p := "← "
-					if c.IsError {
-						p = "← error: "
-					}
-					add(p, res, 300)
-				}
-			}
-		case "result":
-			add("result: ", jsonStr(ev["subtype"])+" "+string(ev["structured_output"]), 600)
-		// Codex
-		case "item.completed":
-			var m struct {
-				Item struct {
-					Type     string `json:"type"`
-					Text     string `json:"text"`
-					Command  string `json:"command"`
-					Output   string `json:"aggregated_output"`
-					ExitCode *int   `json:"exit_code"`
-				} `json:"item"`
-			}
-			if json.Unmarshal([]byte(l), &m) != nil {
-				continue
-			}
-			switch m.Item.Type {
-			case "agent_message":
-				add("agent: ", m.Item.Text, 0)
-			case "reasoning":
-				add("thinking: ", m.Item.Text, 300)
-			case "command_execution":
-				add("→ $ ", m.Item.Command, 300)
-				add("← ", m.Item.Output, 300)
-			default:
-				add("· "+m.Item.Type+" ", m.Item.Text, 200)
-			}
-		case "error", "turn.failed":
-			add("error: ", l, 500)
-		}
-	}
-	return out
-}
-
-func jsonStr(raw json.RawMessage) string {
-	var s string
-	if json.Unmarshal(raw, &s) == nil {
-		return s
-	}
-	return ""
 }
 
 func daemonCmd() *cobra.Command {

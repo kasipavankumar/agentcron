@@ -17,6 +17,7 @@ import (
 	"github.com/kasipavankumar/agentcron/internal/job"
 	"github.com/kasipavankumar/agentcron/internal/notify"
 	"github.com/kasipavankumar/agentcron/internal/service"
+	"github.com/kasipavankumar/agentcron/internal/view"
 )
 
 func initCmd() *cobra.Command {
@@ -259,7 +260,7 @@ func doctorCmd() *cobra.Command {
 			info, alive := daemon.ReadInfo()
 			detail := "not running (agentcron install)"
 			if alive {
-				detail = fmt.Sprintf("pid %d, heartbeat %s", info.PID, fmtTime(info.HeartbeatAt))
+				detail = fmt.Sprintf("pid %d, heartbeat %s", info.PID, view.FmtTime(info.HeartbeatAt))
 			}
 			add("daemon", alive, detail)
 			if runtime.GOOS == "linux" {

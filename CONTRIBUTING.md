@@ -5,7 +5,7 @@ adapters are all welcome.
 
 ## Development setup
 
-You need Go 1.23 or newer. To try real runs, you also need the `claude`
+You need Go 1.24 or newer. To try real runs, you also need the `claude`
 and/or `codex` CLI, logged in.
 
 ```bash
@@ -25,6 +25,10 @@ export AGENTCRON_HOME=$(mktemp -d)
 ./agentcron run hello
 ```
 
+To see the dashboard against your scratch jobs, run `./agentcron dash`.
+The model is unit-tested by feeding it messages and checking `View()`
+(`internal/tui/tui_test.go`).
+
 To test the daemon without spending tokens, set `binaries.claude` in
 `$AGENTCRON_HOME/config.yaml` to a script that reads stdin and prints a
 `result` event. `internal/runner/testdata/claude-ok.jsonl` shows the
@@ -36,6 +40,8 @@ expected shape.
 |---|---|
 | `cmd/agentcron` | entry point |
 | `internal/cli` | cobra commands and output formatting |
+| `internal/view` | job and run summaries shared by the CLI's list/show/status/digest and the dashboard; its JSON shapes are the `--json` output |
+| `internal/tui` | `agentcron dash` (Bubble Tea) |
 | `internal/job` | job definition, on-disk layout, project detection, inbox |
 | `internal/sched` | cron parsing and the fire / catch-up decision (pure, table-tested) |
 | `internal/daemon` | the scheduler loop |

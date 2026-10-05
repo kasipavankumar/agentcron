@@ -18,6 +18,7 @@ import (
 	"github.com/kasipavankumar/agentcron/internal/fsutil"
 	"github.com/kasipavankumar/agentcron/internal/job"
 	"github.com/kasipavankumar/agentcron/internal/lockfile"
+	"github.com/kasipavankumar/agentcron/internal/view"
 )
 
 // jobFlags are shared by create and update.
@@ -200,7 +201,7 @@ their own workspace directory.`,
 				return err
 			}
 			j, _ = job.Load(dir)
-			v := buildView(j, 0)
+			v := view.Build(j, 0)
 			if jsonOut {
 				printJSON(v)
 				return nil
@@ -255,7 +256,7 @@ func updateCmd() *cobra.Command {
 			if err := j.Save(); err != nil {
 				return err
 			}
-			v := buildView(j, 0)
+			v := view.Build(j, 0)
 			if jsonOut {
 				printJSON(v)
 				return nil
@@ -357,14 +358,14 @@ func resumeCmd() *cobra.Command {
 }
 
 func printSimple(j *job.Job, format string) error {
-	v := buildView(j, 0)
+	v := view.Build(j, 0)
 	if jsonOut {
 		printJSON(v)
 		return nil
 	}
 	fmt.Printf(format, j.ID)
 	if v.NextRun != nil {
-		fmt.Printf("Next run: %s\n", fmtTime(*v.NextRun))
+		fmt.Printf("Next run: %s\n", view.FmtTime(*v.NextRun))
 	}
 	return nil
 }

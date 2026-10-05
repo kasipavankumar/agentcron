@@ -12,220 +12,12 @@ import (
 
 	"github.com/kasipavankumar/agentcron/internal/config"
 	"github.com/kasipavankumar/agentcron/internal/daemon"
-	"github.com/kasipavankumar/agentcron/internal/fsutil"
 	"github.com/kasipavankumar/agentcron/internal/job"
-	"github.com/kasipavankumar/agentcron/internal/lockfile"
 	"github.com/kasipavankumar/agentcron/internal/runner"
-	"github.com/kasipavankumar/agentcron/internal/sched"
+	"github.com/kasipavankumar/agentcron/internal/view"
 )
 
-// jobView is the JSON shape shared by list, show and status.
-type jobView struct {
-	ID           string      `json:"id"`
-	Name         string      `json:"name"`
-	Description  string      `json:"description,omitempty"`
-	Project      string      `json:"project,omitempty"`
-	Schedule     string      `json:"schedule"`
-	TZ           string      `json:"tz,omitempty"`
-	Runner       string      `json:"runner"`
-	Model        string      `json:"model,omitempty"`
-	Permissions  string      `json:"permissions"`
-	Enabled      bool        `json:"enabled"`
-	Running      bool        `json:"running"`
-	NextRun      *time.Time  `json:"next_run,omitempty"`
-	LastRun      *runSummary `json:"last_run,omitempty"`
-	PendingNotes int         `json:"pending_notes"`
-	Attention    []string    `json:"attention"`
-	Dir          string      `json:"dir"`
-
-	// show only
-	Health     *health           `json:"health,omitempty"`
-	RecentRuns []runSummary      `json:"recent_runs,omitempty"`
-	Current    *runner.Record    `json:"current_run,omitempty"`
-	Prompt     *string           `json:"prompt,omitempty"`
-	State      *string           `json:"state,omitempty"`
-	Inbox      *string           `json:"inbox,omitempty"`
-	Files      map[string]string `json:"files,omitempty"`
-	Settings   *job.Job          `json:"settings,omitempty"`
-}
-
-type runSummary struct {
-	RunID       string    `json:"run_id"`
-	StartedAt   time.Time `json:"started_at"`
-	DurationSec float64   `json:"duration_sec"`
-	Trigger     string    `json:"trigger"`
-	Status      string    `json:"status"`
-	Summary     string    `json:"summary,omitempty"`
-	Error       string    `json:"error,omitempty"`
-	Notify      string    `json:"notify,omitempty"`
-	CostUSD     float64   `json:"cost_usd,omitempty"`
-	Warnings    []string  `json:"warnings,omitempty"`
-	Resume      string    `json:"resume_command,omitempty"`
-}
-
-type health struct {
-	Last10     string  `json:"last_10"` // oldest -> newest, ✓ healthy, ✗ not
-	OKStreak   int     `json:"ok_streak"`
-	TotalRuns  int     `json:"total_runs"`
-	Cost7dUSD  float64 `json:"cost_7d_usd"`
-	Runs7d     int     `json:"runs_7d"`
-	Failures7d int     `json:"failures_7d"`
-}
-
-func summarize(r runner.Record) runSummary {
-	return runSummary{
-		RunID: r.RunID, StartedAt: r.StartedAt, DurationSec: r.DurationSec, Trigger: r.Trigger,
-		Status: r.Status, Summary: r.Summary, Error: r.Error, Notify: r.Notify,
-		CostUSD: r.CostUSD, Warnings: r.Warnings, Resume: r.ResumeCommand,
-	}
-}
-
-// buildView summarises a job; recent > 0 adds show-level detail.
-func buildView(j *job.Job, recent int) *jobView {
-	v := &jobView{
-		ID: j.ID, Name: j.Name, Description: j.Description, Project: j.Project,
-		Schedule: j.Schedule, TZ: j.TZ, Runner: j.Runner, Model: j.Model, Permissions: j.Permissions,
-		Enabled: j.Enabled, Running: lockfile.IsLocked(j.LockPath()), Dir: j.Dir, Attention: []string{},
-	}
-	if err := j.Validate(); err != nil {
-		v.Attention = append(v.Attention, "invalid job.yaml: "+err.Error())
-	} else if j.Enabled {
-		if s, err := j.ParsedSchedule(); err == nil {
-			st, _ := sched.LoadState(j.SchedPath())
-			now := time.Now()
-			if d := sched.Decide(s, j.Anchor(st.LastScheduled), now, j.Catchup); d.Fire {
-				v.NextRun = &now // due; the daemon fires it within a second
-			} else if next := s.Next(now); !next.IsZero() {
-				v.NextRun = &next
-			}
-		}
-	}
-	if !j.IsGlobal() {
-		if st, err := os.Stat(j.Project); err != nil || !st.IsDir() {
-			v.Attention = append(v.Attention, "project directory missing: "+j.Project)
-		}
-	}
-	inbox, _ := fsutil.ReadFileOr(j.InboxPath(), "")
-	for _, l := range strings.Split(inbox, "\n") {
-		if strings.HasPrefix(l, "- [") {
-			v.PendingNotes++
-		}
-	}
-
-	n := recent
-	if n < 10 {
-		n = 10
-	}
-	runs, _ := runner.ReadIndex(j, n)
-	if len(runs) > 0 {
-		last := summarize(runs[len(runs)-1])
-		v.LastRun = &last
-		if !runner.IsHealthy(last.Status) {
-			v.Attention = append(v.Attention, fmt.Sprintf("last run %s: %s", last.Status, firstOf(last.Error, last.Summary)))
-		}
-		for _, w := range last.Warnings {
-			v.Attention = append(v.Attention, "last run warning: "+w)
-		}
-	}
-	if recent <= 0 {
-		return v
-	}
-
-	// show-level detail
-	h := &health{TotalRuns: runner.CountRuns(j)}
-	for _, r := range runs {
-		if runner.IsHealthy(r.Status) {
-			h.Last10 += "✓"
-		} else {
-			h.Last10 += "✗"
-		}
-	}
-	if len([]rune(h.Last10)) > 10 {
-		h.Last10 = string([]rune(h.Last10)[len([]rune(h.Last10))-10:])
-	}
-	for i := len(runs) - 1; i >= 0 && runner.IsHealthy(runs[i].Status); i-- {
-		h.OKStreak++
-	}
-	week := time.Now().AddDate(0, 0, -7)
-	all, _ := runner.ReadIndex(j, 0)
-	for _, r := range all {
-		if r.StartedAt.After(week) {
-			h.Runs7d++
-			h.Cost7dUSD += r.CostUSD
-			if !runner.IsHealthy(r.Status) {
-				h.Failures7d++
-			}
-		}
-	}
-	h.Cost7dUSD = float64(int(h.Cost7dUSD*100+0.5)) / 100
-	v.Health = h
-	start := len(runs) - recent
-	if start < 0 {
-		start = 0
-	}
-	for i := len(runs) - 1; i >= start; i-- {
-		v.RecentRuns = append(v.RecentRuns, summarize(runs[i]))
-	}
-	if v.Running {
-		v.Current = runner.Current(j)
-	}
-	prompt, _ := fsutil.ReadFileOr(j.PromptPath(), "")
-	state, _ := fsutil.ReadFileOr(j.StatePath(), "")
-	v.Prompt, v.State, v.Inbox = &prompt, &state, &inbox
-	v.Files = map[string]string{
-		"job": j.DefPath(), "prompt": j.PromptPath(), "state": j.StatePath(),
-		"inbox": j.InboxPath(), "runs": j.RunsDir(), "workdir": j.WorkDir(),
-	}
-	v.Settings = j
-	return v
-}
-
-func firstOf(ss ...string) string {
-	for _, s := range ss {
-		if s = strings.TrimSpace(s); s != "" {
-			return strings.Join(strings.Fields(s), " ")
-		}
-	}
-	return "(no details)"
-}
-
-func fmtTime(t time.Time) string {
-	t = t.Local()
-	now := time.Now()
-	d := t.Sub(now)
-	rel := ""
-	switch {
-	case d > -time.Minute && d < time.Minute:
-		rel = "now"
-	case d > 0:
-		rel = "in " + roundDur(d)
-	default:
-		rel = roundDur(-d) + " ago"
-	}
-	layout := "Mon 15:04"
-	if d > 6*24*time.Hour || d < -6*24*time.Hour {
-		layout = "2006-01-02 15:04"
-	}
-	return fmt.Sprintf("%s (%s)", t.Format(layout), rel)
-}
-
-func roundDur(d time.Duration) string {
-	switch {
-	case d < time.Hour:
-		return fmt.Sprintf("%dm", int(d.Minutes()+0.5))
-	case d < 48*time.Hour:
-		h := int(d.Hours())
-		m := int(d.Minutes()) - h*60
-		if m == 0 || h >= 10 {
-			return fmt.Sprintf("%dh", h)
-		}
-		return fmt.Sprintf("%dh%dm", h, m)
-	default:
-		return fmt.Sprintf("%dd", int(d.Hours()/24))
-	}
-}
-
-func printViewHeader(v *jobView) {
+func printViewHeader(v *view.JobView) {
 	where := v.Project
 	if where == "" {
 		where = "(global)"
@@ -245,7 +37,7 @@ func printViewHeader(v *jobView) {
 	case !v.Enabled:
 		fmt.Printf("  next run:    paused\n")
 	case v.NextRun != nil:
-		fmt.Printf("  next run:    %s\n", fmtTime(*v.NextRun))
+		fmt.Printf("  next run:    %s\n", view.FmtTime(*v.NextRun))
 	}
 	fmt.Printf("  dir:         %s\n", v.Dir)
 }
@@ -289,9 +81,9 @@ func listCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			views := make([]*jobView, 0, len(jobs))
+			views := make([]*view.JobView, 0, len(jobs))
 			for _, j := range jobs {
-				views = append(views, buildView(j, 0))
+				views = append(views, view.Build(j, 0))
 			}
 			if jsonOut {
 				printJSON(map[string]any{"jobs": views, "load_errors": loadErrStrings(errs)})
@@ -309,7 +101,7 @@ func listCmd() *cobra.Command {
 				for _, v := range views {
 					last := "-"
 					if v.LastRun != nil {
-						last = fmt.Sprintf("%s %s", statusMark(v.LastRun.Status), fmtTime(v.LastRun.StartedAt))
+						last = fmt.Sprintf("%s %s", view.StatusMark(v.LastRun.Status), view.FmtTime(v.LastRun.StartedAt))
 					}
 					if v.Running {
 						last = "▶ running"
@@ -318,7 +110,7 @@ func listCmd() *cobra.Command {
 					if !v.Enabled {
 						next = "paused"
 					} else if v.NextRun != nil {
-						next = fmtTime(*v.NextRun)
+						next = view.FmtTime(*v.NextRun)
 					}
 					fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", v.ID, v.Schedule, v.Runner, last, next)
 				}
@@ -343,26 +135,11 @@ func loadErrStrings(errs []job.LoadError) []string {
 	return out
 }
 
-func statusMark(s string) string {
-	switch s {
-	case runner.StatusOK:
-		return "✓"
-	case runner.StatusNothingToDo:
-		return "·"
-	case runner.StatusRunning:
-		return "▶"
-	case runner.StatusNeedsAttention:
-		return "!"
-	default:
-		return "✗"
-	}
-}
-
 func showCmd() *cobra.Command {
 	var runs int
 	c := &cobra.Command{
 		Use:   "show <job>",
-		Short: "Show a job: health, recent runs, current state, inbox and prompt",
+		Short: "Show a job: view.Health, recent runs, current state, inbox and prompt",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			j, err := resolve(args[0])
@@ -372,7 +149,7 @@ func showCmd() *cobra.Command {
 			if runs < 1 {
 				runs = 1
 			}
-			v := buildView(j, runs)
+			v := view.Build(j, runs)
 			if jsonOut {
 				printJSON(v)
 				return nil
@@ -383,10 +160,10 @@ func showCmd() *cobra.Command {
 			}
 			printViewHeader(v)
 			h := v.Health
-			fmt.Printf("  health:      %s  %s ok in a row, %d runs / $%.2f / %d failed in 7d\n",
+			fmt.Printf("  view.Health:      %s  %s ok in a row, %d runs / $%.2f / %d failed in 7d\n",
 				orDash(h.Last10), fmt.Sprint(h.OKStreak), h.Runs7d, h.Cost7dUSD, h.Failures7d)
 			if v.Current != nil {
-				fmt.Printf("  running:     run %s started %s\n", v.Current.RunID, fmtTime(v.Current.StartedAt))
+				fmt.Printf("  running:     run %s started %s\n", v.Current.RunID, view.FmtTime(v.Current.StartedAt))
 			}
 			if len(v.Attention) > 0 {
 				fmt.Println("\nNeeds attention:")
@@ -401,7 +178,7 @@ func showCmd() *cobra.Command {
 					if r.CostUSD > 0 {
 						cost = fmt.Sprintf(" $%.2f", r.CostUSD)
 					}
-					fmt.Printf("  %s %s  %-15s %s%s\n", statusMark(r.Status), r.StartedAt.Local().Format("2006-01-02 15:04"), r.Status, firstOf(r.Summary, r.Error), cost)
+					fmt.Printf("  %s %s  %-15s %s%s\n", view.StatusMark(r.Status), r.StartedAt.Local().Format("2006-01-02 15:04"), r.Status, view.FirstOf(r.Summary, r.Error), cost)
 				}
 				if r := v.RecentRuns[0]; r.Resume != "" {
 					fmt.Printf("  resume last: %s\n", r.Resume)
@@ -427,9 +204,9 @@ func orDash(s string) string {
 }
 
 type digestEntry struct {
-	Job       string       `json:"job"`
-	Runs      []runSummary `json:"runs"`
-	Attention []string     `json:"attention"`
+	Job       string            `json:"job"`
+	Runs      []view.RunSummary `json:"runs"`
+	Attention []string          `json:"attention"`
 }
 
 func digestCmd() *cobra.Command {
@@ -447,14 +224,14 @@ func digestCmd() *cobra.Command {
 			cutoff := time.Now().Add(-since)
 			var entries []digestEntry
 			for _, j := range jobs {
-				v := buildView(j, 0)
+				v := view.Build(j, 0)
 				all, _ := runner.ReadIndex(j, 0)
 				e := digestEntry{Job: j.ID, Attention: v.Attention}
 				for i := len(all) - 1; i >= 0; i-- {
 					if all[i].StartedAt.Before(cutoff) {
 						break
 					}
-					e.Runs = append(e.Runs, summarize(all[i]))
+					e.Runs = append(e.Runs, view.Summarize(all[i]))
 				}
 				if len(e.Runs) > 0 || len(e.Attention) > 0 {
 					entries = append(entries, e)
@@ -468,7 +245,7 @@ func digestCmd() *cobra.Command {
 				return nil
 			}
 			if len(entries) == 0 {
-				fmt.Printf("No runs in the last %s.\n", roundDur(since))
+				fmt.Printf("No runs in the last %s.\n", view.RoundDur(since))
 				return nil
 			}
 			for _, e := range entries {
@@ -477,7 +254,7 @@ func digestCmd() *cobra.Command {
 					fmt.Println("  ! " + a)
 				}
 				for _, r := range e.Runs {
-					fmt.Printf("  %s %s  %s\n", statusMark(r.Status), r.StartedAt.Local().Format("Mon 15:04"), firstOf(r.Summary, r.Error))
+					fmt.Printf("  %s %s  %s\n", view.StatusMark(r.Status), r.StartedAt.Local().Format("Mon 15:04"), view.FirstOf(r.Summary, r.Error))
 					if r.Notify != "" {
 						fmt.Printf("      notified: %s\n", r.Notify)
 					}
@@ -512,10 +289,10 @@ nothing otherwise), which suits a SessionStart hook.`,
 				return err
 			}
 			info, alive := daemon.ReadInfo()
-			var attention []*jobView
+			var attention []*view.JobView
 			enabled, running := 0, 0
 			for _, j := range jobs {
-				v := buildView(j, 0)
+				v := view.Build(j, 0)
 				if v.Enabled {
 					enabled++
 				}
@@ -551,7 +328,7 @@ nothing otherwise), which suits a SessionStart hook.`,
 			}
 			switch {
 			case alive:
-				fmt.Printf("Daemon: running (pid %d, since %s)\n", info.PID, fmtTime(info.StartedAt))
+				fmt.Printf("Daemon: running (pid %d, since %s)\n", info.PID, view.FmtTime(info.StartedAt))
 			case info != nil:
 				fmt.Println("Daemon: not running (start it with 'agentcron install' or 'agentcron daemon')")
 			default:

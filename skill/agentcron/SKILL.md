@@ -44,6 +44,11 @@ from that; open logs only when the user wants detail. Run statuses: `ok`,
 `nothing_to_do`, `needs_attention`, `failed`, `timeout`, `auth_failed`,
 `broken` (project missing or job invalid).
 
+For a live overview, the user can run `agentcron dash` in their own terminal.
+It's a full-screen dashboard of every job with run, pause, note and transcript
+keys. It needs an interactive terminal, so suggest it rather than running it
+yourself.
+
 To dig into one run interactively, give the user the run's `resume_command`
 (`claude --resume <id>` or `codex resume <id>`, from the job's working
 directory). That reopens the exact session so they can ask it why.

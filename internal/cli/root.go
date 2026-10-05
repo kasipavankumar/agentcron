@@ -43,7 +43,7 @@ under ` + "`" + config.Home() + "`" + `.`,
 		c.GroupID = "jobs"
 		root.AddCommand(c)
 	}
-	for _, c := range []*cobra.Command{listCmd(), showCmd(), digestCmd(), logsCmd(), statusCmd()} {
+	for _, c := range []*cobra.Command{dashCmd(), listCmd(), showCmd(), digestCmd(), logsCmd(), statusCmd()} {
 		c.GroupID = "inspect"
 		root.AddCommand(c)
 	}

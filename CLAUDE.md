@@ -14,7 +14,7 @@ go vet ./...
 gofmt -l .                                      # CI fails if this prints anything
 ```
 
-Minimum Go version is 1.23 (`go.mod`); don't use newer language or library features. Check with `GOTOOLCHAIN=go1.23.0 go test ./...`.
+Minimum Go version is 1.24.2 (`go.mod`, set by the Bubble Tea dependency); don't use newer language or library features. Check with `GOTOOLCHAIN=go1.24.2 go test ./...`.
 
 Validate release config locally (writes root-owned `dist/`, which is gitignored):
 
@@ -122,4 +122,5 @@ Adding a runner means: an adapter, a case in `adapterFor`, the name in `job.Runn
 - **Skill.** `skill.go` (root package `agentcron`) embeds `skill/agentcron/SKILL.md` via `go:embed`. `agentcron skill install` writes it to `~/.claude/skills` and `~/.agents/skills`. When you change commands, flags, permission semantics or behaviour, update **both** `SKILL.md` and `README.md`. The skill is what agents use to drive the CLI.
 - **Notifications.** `internal/notify` always appends to `notifications.jsonl` and POSTs to ntfy only when `notify.ntfy.topic` is set. A notification failure is recorded as a run warning and never fails the run. `broken` notifies only on the first broken run in a row.
 - **Service install.** `internal/service` renders a systemd user unit or a launchd LaunchAgent plist from templates. The service env is `config.env` + `AGENTCRON_HOME`, because service managers start with a minimal `PATH`. `agentcron install --dry-run` prints the result. Template quoting is unit-tested.
-- **JSON output.** CLI JSON shapes (`jobView`, `runSummary`, `runner.Record`, `job.Job` with JSON tags) are relied on by the skill (`show --json`, `digest --json`). Treat field renames as breaking changes.
+- **Views and JSON output.** `internal/view` (`JobView`, `RunSummary`, `Health`, `Build`) turns job files into the summaries used by `list`/`show`/`status`/`digest` and the dashboard. Its JSON shapes, plus `runner.Record` and `job.Job`, are what the skill reads from `--json` output, so treat field renames as breaking changes (`internal/view/view_test.go` pins the keys).
+- **Dashboard.** `internal/tui` (`agentcron dash`) is a Bubble Tea app. It calls `Load()` (which uses `view.Build` for every job) every 2s and re-renders every 1s for countdowns. Actions (run, pause, resume, note) exec this binary's own subcommands via `os.Executable()` rather than reimplementing them, so guards and semantics stay identical. Test the model by sending `tea.Msg`s and asserting on `ansi.Strip(m.View())`. To see real output, run it in a pty and render with a terminal emulator (e.g. Python `pyte`).

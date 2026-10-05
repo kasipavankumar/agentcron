@@ -58,6 +58,9 @@ Recent runs:
   due while the previous run is still going is skipped.
 - **An agent skill.** Ask Claude Code or Codex "how's the dep-audit job
   doing?" or "check my PRs every morning", and it drives the CLI for you.
+- **A live terminal dashboard.** `agentcron dash` shows every job: status,
+  countdown to the next run, recent health, run history and state. You can
+  run, pause, resume or leave a note without leaving it.
 - **No database.** Everything is plain files under `~/.agent-cron`. Every
   command has a `--json` output mode.
 
@@ -75,7 +78,7 @@ curl -fsSL "https://github.com/kasipavankumar/agentcron/releases/download/v${VER
   | tar -xz -C ~/.local/bin agentcron
 ```
 
-**With Go** (1.23+):
+**With Go** (1.24+):
 
 ```bash
 go install github.com/kasipavankumar/agentcron/cmd/agentcron@latest
@@ -108,6 +111,7 @@ agentcron create dep-audit \
 
 agentcron run dep-audit       # try it once now
 agentcron show dep-audit      # health, recent runs, state, inbox, prompt
+agentcron dash                # live dashboard of every job
 ```
 
 Or ask your agent, once the skill is installed:
@@ -211,6 +215,7 @@ rename). Old run logs are pruned after 30 days or 200 runs, but
 | `show <job>` | Health, recent runs, state, inbox, prompt, resume command |
 | `digest [--since 24h]` | Recent runs across all jobs, problems first |
 | `logs <job> [--run ID] [--raw\|--stderr\|--prompt]` | Condensed transcript of a run |
+| `dash` | Live terminal dashboard of every job (see below) |
 | `status [--brief]` | Daemon status and jobs that need attention |
 | `init` / `install` / `uninstall` / `daemon` | Setup and the scheduler |
 | `doctor` / `notify test` / `skill install` / `version` | Diagnostics, integrations and version info |
@@ -250,6 +255,31 @@ were denied" warning so you can widen the profile.
 For Claude jobs, the safest way to grant more is a narrow `--allow`, for
 example `--allow "Bash(gh pr view:*)"`. Allow rules in your Claude settings
 also apply.
+
+### Dashboard
+
+`agentcron dash` opens a full-screen view of every job, refreshed every
+2 seconds:
+
+- Jobs with problems are listed first.
+- Each row shows the last run, a countdown to the next one, and the last 10
+  results.
+- Below the table, a detail pane shows the selected job's recent runs, state
+  and pending notes.
+
+| Key | |
+|---|---|
+| `↑` `↓` / `j` `k` | Select a job |
+| `enter` | Transcript of the last run |
+| `s` / `i` | Full state / prompt and inbox |
+| `r` | Run now (in the background) |
+| `p` | Pause or resume |
+| `n` | Leave a note for the next run |
+| `/` | Filter by job, project or status (`esc` clears) |
+| `q` | Quit |
+
+Actions call the same `agentcron` subcommands you would type, so they behave
+exactly like the CLI.
 
 ### Checking on jobs from an agent session
 
