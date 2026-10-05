@@ -327,7 +327,7 @@ func daemonCmd() *cobra.Command {
 			}
 			ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 			defer stop()
-			return daemon.Run(ctx, Version)
+			return daemon.Run(ctx, buildVersion().Version)
 		},
 	}
 }

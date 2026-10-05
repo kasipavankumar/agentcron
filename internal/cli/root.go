@@ -30,8 +30,9 @@ state. A daemon fires jobs on their cron schedules; jobs live as plain files
 under ` + "`" + config.Home() + "`" + `.`,
 		SilenceUsage:  true,
 		SilenceErrors: true,
-		Version:       Version,
+		Version:       buildVersion().Version,
 	}
+	root.SetVersionTemplate("agentcron {{.Version}}\n")
 	root.PersistentFlags().BoolVar(&jsonOut, "json", false, "print machine-readable JSON")
 	root.AddGroup(
 		&cobra.Group{ID: "jobs", Title: "Manage jobs:"},
@@ -46,7 +47,7 @@ under ` + "`" + config.Home() + "`" + `.`,
 		c.GroupID = "inspect"
 		root.AddCommand(c)
 	}
-	for _, c := range []*cobra.Command{initCmd(), daemonCmd(), installCmd(), uninstallCmd(), notifyCmd(), skillCmd(), doctorCmd()} {
+	for _, c := range []*cobra.Command{initCmd(), daemonCmd(), installCmd(), uninstallCmd(), notifyCmd(), skillCmd(), doctorCmd(), versionCmd()} {
 		c.GroupID = "system"
 		root.AddCommand(c)
 	}

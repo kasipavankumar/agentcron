@@ -19,7 +19,9 @@ builds:
     flags:
       - -trimpath
     ldflags:
-      - -s -w -X github.com/kasipavankumar/agentcron/internal/cli.Version={{ .Version }}
+      - -s -w
+      - -X github.com/kasipavankumar/agentcron/internal/cli.Version={{ .Version }}
+      - -X github.com/kasipavankumar/agentcron/internal/cli.Commit={{ .ShortCommit }}
 
 archives:
   - id: agentcron

@@ -213,7 +213,7 @@ rename). Old run logs are pruned after 30 days or 200 runs, but
 | `logs <job> [--run ID] [--raw\|--stderr\|--prompt]` | Condensed transcript of a run |
 | `status [--brief]` | Daemon status and jobs that need attention |
 | `init` / `install` / `uninstall` / `daemon` | Setup and the scheduler |
-| `doctor` / `notify test` / `skill install` | Diagnostics and integrations |
+| `doctor` / `notify test` / `skill install` / `version` | Diagnostics, integrations and version info |
 
 Every command accepts `--json`. Job references can be a bare name (resolved
 in the current project, then global jobs) or a full ID like `web-3f2a/pr-sweeper`.
