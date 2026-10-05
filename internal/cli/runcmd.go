@@ -40,10 +40,10 @@ Exit status: 0 for ok / nothing_to_do / needs_attention, 1 otherwise,
 			if err != nil {
 				return err
 			}
-			if trigger != "schedule" {
-				if err := guard("start runs", j, false); err != nil {
-					return err
-				}
+			// The daemon never runs with AGENT_CRON_JOB set, so this only
+			// stops scheduled runs from starting jobs, whatever --trigger says.
+			if err := guard("start runs", j, false); err != nil {
+				return err
 			}
 			cfg, err := loadConfig()
 			if err != nil {

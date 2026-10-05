@@ -59,7 +59,8 @@ state.
   daemon restart.
 - Catch-up is set per job:
   - `once` (default): after downtime or sleep, one run covers all missed fires.
-  - `skip`: missed fires are dropped.
+  - `skip`: missed fires are dropped. This includes a fire that waits more
+    than 2 minutes for a free `max_concurrent` slot.
 - A fire that comes due while the previous run is still going is skipped,
   like systemd timers.
 - `max_concurrent` (default 2) caps how many runs happen at once.
