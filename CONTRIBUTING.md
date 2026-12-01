@@ -5,7 +5,7 @@ adapters are all welcome.
 
 ## Development setup
 
-You need Go 1.24 or newer. To try real runs, you also need the `claude`
+You need Go 1.24.2 or newer. To try real runs, you also need the `claude`
 and/or `codex` CLI, logged in.
 
 ```bash
@@ -27,7 +27,9 @@ export AGENTCRON_HOME=$(mktemp -d)
 
 To see the dashboard against your scratch jobs, run `./agentcron dash`.
 The model is unit-tested by feeding it messages and checking `View()`
-(`internal/tui/tui_test.go`).
+(`internal/tui/tui_test.go`). To re-record the README's dashboard GIF, run
+`vhs scripts/demo/demo.tape` from the repository root. It uses a throwaway
+home with a fake `claude` (`scripts/demo/`), so it costs nothing.
 
 To test the daemon without spending tokens, set `binaries.claude` in
 `$AGENTCRON_HOME/config.yaml` to a script that reads stdin and prints a

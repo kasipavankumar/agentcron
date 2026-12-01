@@ -13,6 +13,8 @@ a **fresh** headless agent ([Claude Code](https://code.claude.com) or
 and the **state it saved last time**, so each run picks up where the
 previous one stopped.
 
+![agentcron dash: every job's status, countdown, recent runs and state, with a note left for the next run and a run started from the dashboard](docs/dash.gif)
+
 ```console
 $ agentcron create pr-sweeper --schedule "@every 2h" --model sonnet --prompt-file task.md
 Created web-3f2a/pr-sweeper
@@ -66,6 +68,14 @@ Recent runs:
 
 ## Install
 
+**Let your agent do it.** Paste this into Claude Code or Codex:
+
+```text
+Install and set up agentcron on this machine by following the Install and Quick start sections of https://raw.githubusercontent.com/kasipavankumar/agentcron/main/README.md. Ask me before enabling linger or push notifications. Finish by running `agentcron doctor` and tell me anything I still need to do myself.
+```
+
+Or do it by hand:
+
 **Prebuilt binary** (Linux and macOS, amd64 and arm64), from
 [Releases](https://github.com/kasipavankumar/agentcron/releases):
 
@@ -78,11 +88,18 @@ curl -fsSL "https://github.com/kasipavankumar/agentcron/releases/download/v${VER
   | tar -xz -C ~/.local/bin agentcron
 ```
 
-**With Go** (1.24+):
+Make sure `~/.local/bin` is on your `PATH`. Each release also has a
+`checksums.txt` if you want to verify the download.
+
+**With Go** (1.24.2+):
 
 ```bash
 go install github.com/kasipavankumar/agentcron/cmd/agentcron@latest
 ```
+
+Keep the binary where it is once installed: `agentcron install` writes its
+path into the service definition. To move it later, run `agentcron install`
+again from the new location.
 
 You also need [Claude Code](https://code.claude.com) and/or
 [Codex](https://github.com/openai/codex) installed and logged in.
@@ -220,8 +237,10 @@ rename). Old run logs are pruned after 30 days or 200 runs, but
 | `init` / `install` / `uninstall` / `daemon` | Setup and the scheduler |
 | `doctor` / `notify test` / `skill install` / `version` | Diagnostics, integrations and version info |
 
-Every command accepts `--json`. Job references can be a bare name (resolved
-in the current project, then global jobs) or a full ID like `web-3f2a/pr-sweeper`.
+Every command accepts `--json`. Job references can be a bare name or a full
+ID like `web-3f2a/pr-sweeper`. A bare name is looked up in the current
+project, then in global jobs, then in any other project where the name is
+unique.
 
 ### Job options
 
@@ -229,7 +248,7 @@ in the current project, then global jobs) or a full ID like `web-3f2a/pr-sweeper
 |---|---|---|
 | `--schedule`, `-s` | required | 5-field cron in local time, or `@hourly`, `@daily`, `@weekly`, `"@every 2h"` |
 | `--tz` | local | IANA timezone for the schedule |
-| `--runner` | `claude` | `claude` or `codex` |
+| `--runner` | `default_runner` in config (`claude`) | `claude` or `codex` |
 | `--model` | agent default | e.g. `haiku`, `sonnet`, `opus`, or a Codex model |
 | `--permissions` | `read` | `read`, `edit` or `full` (see below) |
 | `--allow` | | Extra pre-approved Claude tools, e.g. `"Bash(gh pr list:*)"` |
@@ -239,6 +258,7 @@ in the current project, then global jobs) or a full ID like `web-3f2a/pr-sweeper
 | `--mcp` | `inherit` | `job-only` loads only the job's `mcp.json` |
 | `--env KEY=VALUE` | | Extra environment for runs |
 | `--extra-arg` | | Raw argument passed to the agent CLI |
+| `--paused` | | Create the job paused (`create` only); start it with `agentcron resume` |
 
 ### Permissions
 
@@ -307,6 +327,7 @@ the file explain each setting. Highlights:
 |---|---|---|
 | `binaries.claude`, `binaries.codex` | detected at init | Absolute paths; service managers start with a minimal `PATH` |
 | `env` | captured at init | Environment for every run (`PATH`, `SSH_AUTH_SOCK`, ...); add tokens like `GH_TOKEN` here |
+| `default_runner` | `claude` | Runner for jobs created without `--runner` |
 | `max_concurrent` | `2` | Max simultaneous runs |
 | `state_max_chars` | `8000` | Agents are asked to keep `state.md` under this |
 | `retention.days`, `retention.max_runs` | `30`, `200` | Run log pruning per job |
@@ -320,6 +341,48 @@ the file explain each setting. Highlights:
 > `claude.settings` file, or `setting_sources: "project,local"`, keeps
 > scheduled runs lean. Note that `project,local` also drops your user
 > `permissions.allow` rules.
+
+## Troubleshooting
+
+Start with `agentcron doctor`. It checks the agent binaries and logins, the
+daemon, linger and notifications.
+
+| Symptom | What to do |
+|---|---|
+| Nothing fires | `agentcron status` shows whether the daemon is running; if not, run `agentcron install`. Check the job isn't paused, and remember a sleeping machine can't run jobs. |
+| `auth_failed` | The agent CLI is logged out. Run `claude` (then `/login`) or `codex login` in a terminal. |
+| `broken`, project missing | The project directory moved or was deleted. `agentcron relink <job> <new-dir>` |
+| `timeout` | Raise `--timeout` with `agentcron update`, or narrow the task. |
+| "tool call(s) were denied" warning | The permission profile blocked something. Add a narrow `--allow` (Claude) or move to a wider profile. |
+| `git`, `gh` or `ssh` fail in runs but work in your shell | Runs only get the environment in `config.yaml`'s `env`. Add the missing variable (e.g. `GH_TOKEN`) there; the next run picks it up. |
+| A run did something odd | `agentcron logs <job>` for the transcript, `--stderr` for the agent's errors, `--prompt` for exactly what it was told. Or reopen the session with the `resume_command` from `agentcron show`. |
+
+Logs from the daemon itself are in `journalctl --user -u agentcron` on Linux
+and `~/.agent-cron/daemon.log` on macOS. Problems starting runs go to
+`~/.agent-cron/runner.log`.
+
+## Upgrading
+
+Replace the binary (same commands as [Install](#install)), then restart the
+daemon so it runs the new version:
+
+```bash
+systemctl --user restart agentcron    # Linux
+agentcron install                     # macOS: reloads the LaunchAgent
+agentcron skill install               # refresh the skill for your agents
+```
+
+Runs in progress aren't interrupted by the restart.
+
+## Uninstalling
+
+```bash
+agentcron uninstall                    # stop the daemon and remove the service (jobs are kept)
+rm -rf ~/.agent-cron                   # delete all jobs, state and run history
+rm -rf ~/.claude/skills/agentcron ~/.agents/skills/agentcron
+loginctl disable-linger "$USER"        # Linux, only if you used --linger and nothing else needs it
+rm "$(command -v agentcron)"
+```
 
 ## Compared to the built-in options
 
@@ -356,6 +419,7 @@ prompts like scripts you've scheduled in cron:
 
 Please report vulnerabilities privately through
 [GitHub security advisories](https://github.com/kasipavankumar/agentcron/security/advisories/new).
+See [SECURITY.md](SECURITY.md) for what's in scope.
 
 ## Contributing
 

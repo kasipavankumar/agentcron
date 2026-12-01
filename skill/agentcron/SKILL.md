@@ -114,6 +114,7 @@ EOF
 | `--env KEY=VAL` | | extra environment for runs |
 | `--extra-arg` | | raw argument passed to the agent CLI |
 | `--global` / `--project DIR` | current project | where the job belongs and runs |
+| `--paused` | | `create` only: create the job paused; start it later with `resume` |
 
 ### Permissions
 
