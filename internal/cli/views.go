@@ -139,7 +139,7 @@ func showCmd() *cobra.Command {
 	var runs int
 	c := &cobra.Command{
 		Use:   "show <job>",
-		Short: "Show a job: view.Health, recent runs, current state, inbox and prompt",
+		Short: "Show a job: health, recent runs, current state, inbox and prompt",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			j, err := resolve(args[0])
@@ -160,7 +160,7 @@ func showCmd() *cobra.Command {
 			}
 			printViewHeader(v)
 			h := v.Health
-			fmt.Printf("  view.Health:      %s  %s ok in a row, %d runs / $%.2f / %d failed in 7d\n",
+			fmt.Printf("  health:      %s  %s ok in a row, %d runs / $%.2f / %d failed in 7d\n",
 				orDash(h.Last10), fmt.Sprint(h.OKStreak), h.Runs7d, h.Cost7dUSD, h.Failures7d)
 			if v.Current != nil {
 				fmt.Printf("  running:     run %s started %s\n", v.Current.RunID, view.FmtTime(v.Current.StartedAt))
